@@ -3,6 +3,10 @@
 /* CubeMX 生成的 SPI2 句柄 */
 extern SPI_HandleTypeDef hspi2;
 
+/* 复用单色屏那份 8x16 字模。注意：oledfont.h 里是 static 数组，
+   这里包含一份会再多占 1520 字节 Flash，不再额外找字库。 */
+#include "oledfont.h"
+
 /* ---------------- 引脚定义 ----------------
  * CS    -> PB12
  * DC    -> PB11
@@ -171,4 +175,100 @@ void ST7789_Init(void)
   HAL_Delay(100);
 
   ST7789_Fill(ST7789_BLACK);
+}
+
+/*
+ * 画一个字符。
+ * 字模是"列优先"的：OLED_F8x16[ch][0..7] 是上半页（第 0~7 行）的 8 列，
+ * OLED_F8x16[ch][8..15] 是下半页（第 8~15 行）的 8 列，每字节 bit0 在最上面。
+ * 彩屏要的是"行优先"，所以这里按行取位、横向放大 scale 倍拼成一行像素再发。
+ */
+void ST7789_ShowChar(uint16_t x, uint16_t y, char ch,
+                     uint16_t fg, uint16_t bg, uint8_t scale)
+{
+  uint16_t row_buf[8 * 4];        /* 一行最多 8*4 = 32 像素 */
+  const uint8_t *code;
+  uint16_t n, cy, h;
+  uint8_t  r, c, s, bit;
+
+  if (scale == 0) { scale = 1; }
+  if (scale > 4)  { scale = 4; }
+  if (ch < 0x20 || ch > 0x7E) { ch = ' '; }
+  if (x >= ST7789_WIDTH || y >= ST7789_HEIGHT) { return; }
+
+  code = OLED_F8x16[ch - 0x20];
+
+  n = (uint16_t)(8 * scale);
+  if (x + n > ST7789_WIDTH)                    /* 右边放不下就截掉 */
+  {
+    n = (uint16_t)(ST7789_WIDTH - x);
+  }
+
+  for (r = 0; r < 16; r++)
+  {
+    for (c = 0; c < 8; c++)
+    {
+      bit = (uint8_t)((code[(r < 8) ? c : (uint8_t)(8 + c)] >> (r & 0x07)) & 0x01U);
+      for (s = 0; s < scale; s++)
+      {
+        row_buf[c * scale + s] = bit ? fg : bg;
+      }
+    }
+
+    cy = (uint16_t)(y + r * scale);
+    if (cy >= ST7789_HEIGHT) { break; }
+
+    h = (uint16_t)((cy + scale > ST7789_HEIGHT) ? (ST7789_HEIGHT - cy) : scale);
+
+    LCD_SetWindow(x, cy, (uint16_t)(x + n - 1), (uint16_t)(cy + h - 1));
+    LCD_DC_DATA();
+    LCD_CS_LOW();
+    for (s = 0; s < h; s++)
+    {
+      HAL_SPI_Transmit(&hspi2, (uint8_t *)row_buf, (uint16_t)(n * 2), 1000);
+    }
+    LCD_CS_HIGH();
+  }
+}
+
+void ST7789_ShowString(uint16_t x, uint16_t y, const char *str,
+                       uint16_t fg, uint16_t bg, uint8_t scale)
+{
+  uint16_t step;
+
+  if (scale == 0) { scale = 1; }
+  if (scale > 4)  { scale = 4; }
+  step = (uint16_t)(8 * scale);
+
+  while (*str != '\0')
+  {
+    if (x + step > ST7789_WIDTH) { break; }
+    ST7789_ShowChar(x, y, *str, fg, bg, scale);
+    x = (uint16_t)(x + step);
+    str++;
+  }
+}
+
+/* 定长十进制数，len 位，不足补 0 */
+void ST7789_ShowNum(uint16_t x, uint16_t y, uint32_t num, uint8_t len,
+                    uint16_t fg, uint16_t bg, uint8_t scale)
+{
+  uint8_t  i, j;
+  uint32_t div;
+  uint16_t step;
+
+  if (scale == 0) { scale = 1; }
+  if (scale > 4)  { scale = 4; }
+  step = (uint16_t)(8 * scale);
+
+  for (i = 0; i < len; i++)
+  {
+    div = 1;
+    for (j = 0; j < (uint8_t)(len - 1 - i); j++)
+    {
+      div *= 10;
+    }
+    ST7789_ShowChar((uint16_t)(x + i * step), y,
+                    (char)('0' + (num / div) % 10), fg, bg, scale);
+  }
 }
