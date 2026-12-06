@@ -36,6 +36,7 @@
 #include "app_power.h"
 #include "w25q64.h"
 #include "st7789.h"
+#include "esp8266.h"
 #include "FreeRTOS.h"
 /* USER CODE END Includes */
 
@@ -177,6 +178,7 @@ int main(void)
   MX_ADC1_Init();
   MX_SPI1_Init();
   MX_SPI2_Init();
+  MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
 
   printf("\r\nboot\r\n");
@@ -184,6 +186,7 @@ int main(void)
   OLED_Init();                /* 初始化屏幕 */
   App_AdcInit();              /* ADC 校准一次 */
   BspUart_Init();             /* 打开串口中断接收 */
+  Esp_Init();                 /* 挂上 USART2 中断接收，ESP8266 靠它收数据 */
   Cmd_Init();                 /* 页号回到第 1 页 */
 
   /* Power_Task() 目前不在任何任务里调用：STOP 会停掉 SysTick，
