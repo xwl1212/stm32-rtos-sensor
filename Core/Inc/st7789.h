@@ -25,6 +25,18 @@ void ST7789_Init(void);
 void ST7789_Fill(uint16_t color);
 void ST7789_FillRect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color);
 
+/*
+ * 文字绘制。字模是 8x16，scale 为整数放大倍数：
+ *   scale=1 → 8x16 像素，scale=4 → 32x64 像素（大号数字用）
+ * fg 是字的颜色，bg 是字的底色（传 ST7789_BLACK 就是不透明黑底）。
+ */
+void ST7789_ShowChar(uint16_t x, uint16_t y, char ch,
+                     uint16_t fg, uint16_t bg, uint8_t scale);
+void ST7789_ShowString(uint16_t x, uint16_t y, const char *str,
+                       uint16_t fg, uint16_t bg, uint8_t scale);
+void ST7789_ShowNum(uint16_t x, uint16_t y, uint32_t num, uint8_t len,
+                    uint16_t fg, uint16_t bg, uint8_t scale);
+
 #ifdef __cplusplus
 }
 #endif
